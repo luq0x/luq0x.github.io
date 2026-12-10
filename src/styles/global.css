@@ -91,18 +91,14 @@
     z-index: 1;
   }
 
-  .binary-field {
+  .backdrop {
     position: fixed;
     inset: 0;
     z-index: 0;
-    display: none;
     pointer-events: none;
-  }
-
-  @media (min-width: 960px) {
-    .binary-field {
-      display: block;
-    }
+    background:
+      radial-gradient(52rem 26rem at 50% -8%, rgb(255 59 48 / 0.06), transparent 70%),
+      radial-gradient(130% 95% at 50% 38%, #111010 0%, #000 62%);
   }
 
   .social {

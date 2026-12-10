@@ -19,7 +19,7 @@ export const strings = {
     navPrimary: 'Navegação principal',
     navHome: 'Início',
     heroLead:
-      'Pentester de dia, bug hunter de noite. Aqui eu documento as falhas que encontro, as chains que monto e o que aprendo no caminho.',
+      'Pentester profissional e, nas horas vagas, bug hunter e security researcher. Aqui eu mostro alguns bugs legais que encontro e como cheguei até eles.',
     contact: 'Contato',
     searchLabel: 'Buscar writeups',
     searchPlaceholder: 'Buscar por título, tag, vulnerabilidade…',
@@ -78,7 +78,7 @@ export const strings = {
     navPrimary: 'Main navigation',
     navHome: 'Home',
     heroLead:
-      'Pentester by day, bug hunter by night. This is where I document the bugs I find, the chains I build and what I learn along the way.',
+      'Professional pentester, plus bug hunter and security researcher in my free time. Here I share some cool bugs I find and how I got to them.',
     contact: 'Contact',
     searchLabel: 'Search writeups',
     searchPlaceholder: 'Search by title, tag, vulnerability…',
