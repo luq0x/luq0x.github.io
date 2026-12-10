@@ -36,39 +36,7 @@ import { url } from '../lib/path';
     let digits = [];
     let raf = 0;
     let last = 0;
-    let heat = null; // pointer wake, bounded + decaying (no advection)
     let clouds = []; // small binary clouds drifting behind the portrait
-    const mouse = { x: -9999, y: -9999 };
-
-    // Pointer wake: a bounded per-cell "heat" field. The cursor injects a
-    // soft radial bump and every cell decays uniformly each frame. No
-    // advection, so energy can never stream off into the background and
-    // pile up in a corner (the old triangle bug). It only touches the
-    // portrait; the dark background never renders wake energy.
-    function injectHeat(cx, cy, radius) {
-      if (!heat) return;
-      const x0 = Math.max(0, Math.floor(cx - radius));
-      const x1 = Math.min(cols - 1, Math.ceil(cx + radius));
-      const y0 = Math.max(0, Math.floor(cy - radius));
-      const y1 = Math.min(rows - 1, Math.ceil(cy + radius));
-      for (let r = y0; r <= y1; r++) {
-        for (let c = x0; c <= x1; c++) {
-          const d = Math.hypot(c - cx, r - cy);
-          if (d >= radius) continue;
-          const f = (1 - d / radius) ** 2;
-          const i = r * cols + c;
-          heat[i] = Math.min(1, heat[i] + f * 0.7);
-        }
-      }
-    }
-
-    function decayHeat() {
-      if (!heat) return;
-      for (let i = 0; i < heat.length; i++) {
-        const h = heat[i] * 0.86;
-        heat[i] = h < 0.004 ? 0 : h;
-      }
-    }
 
     // small cumulus clouds: each is the union of a few round lobes forming a
     // puffy silhouette (flat-ish bottom, bumpy top), drifting sideways. the
@@ -130,7 +98,6 @@ import { url } from '../lib/path';
       // match the source aspect so the portrait fills the whole card
       H = Math.round((W * (img.naturalHeight / img.naturalWidth)) / cell) * cell;
       rows = Math.round(H / cell);
-      heat = new Float32Array(cols * rows);
       makeClouds();
       canvas.width = W * dpr;
       canvas.height = H * dpr;
@@ -223,10 +190,7 @@ import { url } from '../lib/path';
 
     function draw(now) {
       const animate = !still.matches;
-      if (animate) {
-        decayHeat();
-        driftClouds();
-      }
+      if (animate) driftClouds();
       ctx.clearRect(0, 0, W, H);
 
       for (let r = 0; r < rows; r++) {
@@ -236,8 +200,8 @@ import { url } from '../lib/path';
           const x = c * cell + cell / 2;
           const y = r * cell + cell / 2;
 
-          // ---- background: only clouds ever render here, never wake energy,
-          // so at rest the field is clean black and the mouse can't smear it.
+          // ---- background: only the drifting clouds ever render here, so at
+          // rest the field is clean black.
           if (v < 0.06) {
             const t = animate ? cloudAt(c, r) : 0;
             if (t < 0.12) continue; // outside the cloud silhouette -> black
@@ -256,45 +220,23 @@ import { url } from '../lib/path';
             continue;
           }
 
-          // ---- portrait (the mouse effect lives only here, never the bg) ----
-          const e = animate && heat ? heat[i] : 0;
-
-          // idle life — livelier value churn plus a slow bright wave. smooth,
-          // in place, never distorts the face.
+          // ---- portrait ----
+          // idle life — value churn plus a slow bright wave. smooth, in
+          // place, never distorts the face.
           let twinkle = 1;
           if (animate) {
             if (Math.random() < 0.022) digits[i] = digits[i] === '0' ? '1' : '0';
             twinkle = 0.88 + 0.12 * Math.sin(now * 0.0016 - (r + c) * 0.18);
           }
 
-          // base portrait colour (red -> white by brightness)
+          // portrait colour (red -> white by brightness)
           const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06);
-          let cr = 255;
-          let cg = Math.round(36 + 200 * lift);
-          let cb = Math.round(28 + 205 * lift);
+          const cg = Math.round(36 + 200 * lift);
+          const cb = Math.round(28 + 205 * lift);
 
-          // pointer wake: invert the colour of the glyphs the cursor crosses,
-          // like a decode scan flipping each cell to its negative (red -> cyan).
-          // heat decays fast, so the inversion trails the cursor and snaps back.
-          let inv = 0;
-          if (e > 0.04) {
-            if (Math.random() < Math.min(0.5, e * 0.5)) {
-              digits[i] = Math.random() < 0.5 ? '0' : '1';
-            }
-            inv = Math.min(1, e * 1.25);
-            cr = Math.round(cr + (255 - 2 * cr) * inv);
-            cg = Math.round(cg + (255 - 2 * cg) * inv);
-            cb = Math.round(cb + (255 - 2 * cb) * inv);
-          }
-
-          ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
-          if (inv > 0) {
-            ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${Math.min(0.6, inv)})`;
-            ctx.shadowBlur = Math.min(6, inv * 7);
-          } else {
-            ctx.shadowBlur = 0;
-          }
-          ctx.globalAlpha = Math.min(1, (0.46 + v * 0.54) * twinkle + inv * 0.3);
+          ctx.fillStyle = `rgb(255, ${cg}, ${cb})`;
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = Math.min(1, (0.46 + v * 0.54) * twinkle);
           ctx.fillText(digits[i], x, y);
         }
       }
@@ -316,19 +258,6 @@ import { url } from '../lib/path';
       if (!still.matches) raf = requestAnimationFrame(loop);
     }
 
-    root.addEventListener('mousemove', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      if (heat && cell) {
-        injectHeat(mx / cell, my / cell, 5.5);
-      }
-      mouse.x = mx;
-      mouse.y = my;
-    });
-    root.addEventListener('mouseleave', () => {
-      mouse.x = mouse.y = -9999;
-    });
     let timer = 0;
     addEventListener('resize', () => {
       clearTimeout(timer);
