@@ -26,7 +26,7 @@ export const strings = {
     status: 'Online',
     localTime: 'Horário local',
     heroLead:
-      'Pentester de dia, bug hunter de noite. Aqui eu documento as falhas que encontro, as chains que monto e o que aprendo no caminho.',
+      'Meu caderno de campo de segurança ofensiva: os bugs que eu caço, as chains que (às vezes) dão certo e o que vou aprendendo na marra.',
     ctaWriteups: 'Ler writeups',
     ctaAbout: 'Quem Sou Eu',
     featured: 'Destaque',
@@ -98,7 +98,7 @@ export const strings = {
     status: 'Online',
     localTime: 'Local time',
     heroLead:
-      'Pentester by day, bug hunter by night. This is where I document the bugs I find, the chains I build and what I learn along the way.',
+      'My offensive security field notes: the bugs I hunt, the chains that (sometimes) actually work, and whatever I pick up the hard way.',
     ctaWriteups: 'Read writeups',
     ctaAbout: 'Who Am I',
     featured: 'Featured',

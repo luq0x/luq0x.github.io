@@ -11,6 +11,15 @@
   src: url('../assets/fonts/zen-kaku-jp-subset.woff2') format('woff2');
 }
 
+/* Tokyo Ghoul watermark glyphs (東京喰種) only */
+@font-face {
+  font-family: 'Zen Kaku TG';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/zen-kaku-tg-subset.woff2') format('woff2');
+}
+
 @theme {
   --color-void: #121211;
   --color-paper: #191918;
@@ -112,21 +121,35 @@
     z-index: -2;
     pointer-events: none;
     background:
-      radial-gradient(60rem 30rem at 85% -10%, rgb(255 59 48 / 0.07), transparent 70%),
-      linear-gradient(to top, #201f1d 0%, rgba(32, 31, 29, 0) 38%);
+      radial-gradient(55rem 28rem at 86% -12%, rgb(255 59 48 / 0.08), transparent 70%),
+      radial-gradient(70rem 50rem at 50% 118%, rgb(138 34 38 / 0.1), transparent 62%),
+      linear-gradient(to top, #0f0f0e 0%, rgba(15, 15, 14, 0) 34%),
+      radial-gradient(130% 110% at 50% 38%, transparent 46%, rgb(0 0 0 / 0.55) 100%);
   }
 
-  .wallpaper {
+  .tg-watermark {
     position: fixed;
-    inset: 0;
+    top: 50%;
+    right: clamp(-1rem, 1vw, 2.5rem);
     z-index: -1;
-    background-image: url('../assets/skyline-pixel.png');
-    background-repeat: no-repeat;
-    background-position: center bottom;
-    background-size: 100% auto;
-    image-rendering: pixelated;
-    opacity: 0.9;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    font-family: 'Zen Kaku TG', var(--font-jp);
+    font-size: clamp(5rem, 15vw, 13rem);
+    line-height: 1;
+    letter-spacing: 0.06em;
+    color: transparent;
+    -webkit-text-stroke: 1px color-mix(in oklab, var(--color-rule) 85%, transparent);
+    opacity: 0.55;
     pointer-events: none;
+    user-select: none;
+  }
+
+  @media (max-width: 1023px) {
+    .tg-watermark {
+      font-size: clamp(4rem, 26vw, 9rem);
+      opacity: 0.32;
+    }
   }
 
   .scanlines {
@@ -143,14 +166,8 @@
     );
   }
 
-  @media (max-width: 640px) {
-    .wallpaper {
-      background-size: 170% auto;
-    }
-  }
-
   @media (prefers-contrast: more) {
-    .wallpaper,
+    .tg-watermark,
     .wallpaper-glow,
     .scanlines {
       display: none;
@@ -376,6 +393,60 @@
       linear-gradient(90deg, var(--color-rule) 1px, transparent 1px);
     background-size: 24px 24px;
     background-position: -1px -1px;
+  }
+
+  /* ── hero binary banner (kaneki) ──────────────────────── */
+
+  .hero-banner {
+    position: relative;
+    width: min(540px, 100%);
+    isolation: isolate;
+  }
+
+  .hero-banner > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    opacity: 0.9;
+    filter: saturate(1.05) contrast(1.03);
+    -webkit-mask-image: radial-gradient(132% 124% at 50% 42%, #000 48%, transparent 100%);
+    mask-image: radial-gradient(132% 124% at 50% 42%, #000 48%, transparent 100%);
+  }
+
+  /* red bleed behind, echoing the old backdrop glow */
+  .hero-banner::before {
+    content: '';
+    position: absolute;
+    inset: -10% -8% -4%;
+    z-index: -1;
+    background: radial-gradient(54% 54% at 48% 42%, rgb(255 59 48 / 0.14), transparent 72%);
+  }
+
+  /* scanline veil — the same treatment the backdrop used to carry */
+  .hero-banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.26) 0,
+      rgb(0 0 0 / 0.26) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    -webkit-mask-image: radial-gradient(132% 124% at 50% 42%, #000 48%, transparent 100%);
+    mask-image: radial-gradient(132% 124% at 50% 42%, #000 48%, transparent 100%);
+  }
+
+  @media (prefers-contrast: more) {
+    .hero-banner > img {
+      opacity: 1;
+    }
+
+    .hero-banner::after {
+      display: none;
+    }
   }
 
   /* ── reading progress ─────────────────────────────────── */

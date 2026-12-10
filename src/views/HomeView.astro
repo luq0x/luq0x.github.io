@@ -11,6 +11,7 @@ import { profile, bounties } from '../config';
 import { formatDate, isoDate } from '../lib/format';
 import { getWriteups, readingTimeOf, slugOf } from '../lib/writeups';
 import { localeHref, t, type Locale } from '../i18n';
+import { url } from '../lib/path';
 
 interface Props {
   lang: Locale;
@@ -26,20 +27,19 @@ const more = rest.slice(0, 2);
 <BaseLayout lang={lang} title={s.siteTitle} rail={s.railHome}>
   <!-- hero -->
   <section class="relative pt-4 pb-14 lg:pt-10 lg:pb-20">
-    <span
-      class="jp outline-text pointer-events-none absolute -top-2 right-0 hidden text-[150px] leading-none tracking-[0.05em] select-none md:block"
-      aria-hidden="true"
-    >
-      闇
-    </span>
-
     <p class="meta eyebrow text-blood">{s.tagline}</p>
 
-    <h1 class="display text-ink mt-6 text-[72px] sm:text-[112px] lg:text-[136px]">
-      {profile.name}<span
-        class="bg-blood animate-blink ml-2 inline-block h-[0.72em] w-[0.14em] align-baseline"
-        aria-hidden="true"></span>
-    </h1>
+    <!-- kaneki in binary — banner in place of the name -->
+    <figure class="hero-banner mt-7">
+      <img
+        src={url('/kaneki-binary.png')}
+        alt={profile.name}
+        width="900"
+        height="840"
+        loading="eager"
+        decoding="async"
+      />
+    </figure>
 
     <p class="text-dim mt-8 max-w-[52ch] text-[17px] leading-relaxed text-pretty">{s.heroLead}</p>
 
