@@ -1,0 +1,166 @@
+---
+// Rare binary "centipedes" that crawl across the dark background and vanish —
+// a quiet nod to Tokyo Ghoul. Few, slow, no interaction, purely ambient.
+---
+
+<canvas class="centipedes" aria-hidden="true" data-centipedes></canvas>
+
+<style>
+  .centipedes {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const canvas = document.querySelector('[data-centipedes]');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const FONT = '"JetBrains Mono Variable", ui-monospace, monospace';
+
+    let W = 0;
+    let H = 0;
+    let dpr = 1;
+    let bugs = [];
+    let raf = 0;
+    let nextSpawn = 0;
+
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const bit = () => (Math.random() < 0.5 ? '0' : '1');
+
+    function spawn(now) {
+      // enter from a random edge, crawl across to the far side, slightly diagonal
+      const fromLeft = Math.random() < 0.5;
+      const y = rand(H * 0.12, H * 0.88);
+      const ang = (fromLeft ? 0 : Math.PI) + rand(-0.26, 0.26);
+      const dirx = Math.cos(ang);
+      const diry = Math.sin(ang);
+      const margin = 240;
+      const sx = fromLeft ? -margin : W + margin;
+      const sy = y;
+      const pathLen = (W + margin * 2) / Math.abs(dirx || 1);
+      const segs = Math.round(rand(34, 52));
+      const segLen = rand(6, 7.5);
+      const speed = rand(0.08, 0.14); // px per ms
+      const body = Array.from({ length: segs }, bit);
+      const legdg = Array.from({ length: segs * 2 }, bit);
+      bugs.push({
+        start: now,
+        sx,
+        sy,
+        dirx,
+        diry,
+        nx: -diry, // perpendicular
+        ny: dirx,
+        pathLen,
+        segs,
+        segLen,
+        speed,
+        amp: rand(10, 16),
+        freq: (Math.PI * 2) / rand(60, 90),
+        phase: rand(0, Math.PI * 2),
+        body,
+        legdg,
+      });
+    }
+
+    function draw(now) {
+      ctx.clearRect(0, 0, W, H);
+      const alive = [];
+      for (const b of bugs) {
+        const head = (now - b.start) * b.speed; // arc length of the head
+        const tail = head - b.segs * b.segLen;
+        if (tail > b.pathLen) continue; // fully crawled off
+        alive.push(b);
+
+        // fade in as it emerges, fade out as the head leaves the far side
+        const prog = head / b.pathLen;
+        const fin = Math.min(1, head / 160);
+        const fout = Math.min(1, Math.max(0, (b.pathLen + b.segs * b.segLen - head) / 220));
+        const fade = Math.max(0, Math.min(1, Math.min(fin, fout))) * 0.9;
+        if (fade <= 0.01) continue;
+
+        // body
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `600 13px ${FONT}`;
+        for (let k = 0; k < b.segs; k++) {
+          const p = head - k * b.segLen;
+          if (p < 0 || p > b.pathLen) continue;
+          const off = b.amp * Math.sin(p * b.freq + b.phase);
+          const x = b.sx + b.dirx * p + b.nx * off;
+          const y = b.sy + b.diry * p + b.ny * off;
+          const taper = 1 - (k / b.segs) * 0.45; // thins toward the tail
+          const head0 = k === 0 ? 0.4 : 0;
+          ctx.fillStyle = `rgba(255, ${Math.round(70 + head0 * 150)}, ${Math.round(60 + head0 * 150)}, ${fade * (0.4 * taper + head0)})`;
+          ctx.fillText(b.body[k], x, y);
+        }
+
+        // legs — a couple of little binary ticks splaying off each side
+        ctx.font = `600 10px ${FONT}`;
+        for (let k = 2; k < b.segs - 1; k += 3) {
+          const p = head - k * b.segLen;
+          if (p < 0 || p > b.pathLen) continue;
+          const off = b.amp * Math.sin(p * b.freq + b.phase);
+          const bx = b.sx + b.dirx * p + b.nx * off;
+          const by = b.sy + b.diry * p + b.ny * off;
+          for (const side of [-1, 1]) {
+            for (let t = 1; t <= 2; t++) {
+              const lx = bx + b.nx * side * (t * 6) - b.dirx * (t * 2.5);
+              const ly = by + b.ny * side * (t * 6) - b.diry * (t * 2.5);
+              ctx.fillStyle = `rgba(255, 70, 60, ${fade * 0.26 * (1 - (t - 1) * 0.4)})`;
+              ctx.fillText(b.legdg[(k + t) % b.legdg.length], lx, ly);
+            }
+          }
+        }
+      }
+      bugs = alive;
+
+      if (!still.matches && now >= nextSpawn && bugs.length < 2) {
+        spawn(now);
+        nextSpawn = now + rand(14000, 30000); // medium/long interval
+      }
+    }
+
+    function loop(now) {
+      raf = requestAnimationFrame(loop);
+      draw(now);
+    }
+
+    function resize() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth;
+      H = innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function start() {
+      cancelAnimationFrame(raf);
+      resize();
+      if (still.matches) return;
+      nextSpawn = performance.now() + rand(3000, 7000);
+      raf = requestAnimationFrame(loop);
+    }
+
+    let timer = 0;
+    addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(start, 200);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) cancelAnimationFrame(raf);
+      else start();
+    });
+    start();
+  })();
+</script>
