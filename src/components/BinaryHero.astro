@@ -7,7 +7,7 @@ import { url } from '../lib/path';
 <div
   class="hero-binary"
   data-binary-hero
-  data-src={url('/icon.jpeg')}
+  data-src={url('/kaneki-hero.png')}
   role="img"
   aria-label={profile.name}
 >
@@ -28,71 +28,64 @@ import { url } from '../lib/path';
     let img = null;
     let W = 0;
     let H = 0;
-    let cellW = 0;
-    let cellH = 0;
+    let cell = 0;
     let cols = 0;
     let rows = 0;
-    let on = [];
+    let val = []; // ink intensity 0..1 per cell
     let digits = [];
     let raf = 0;
     let last = 0;
-    const mouse = { x: -9999, y: -9999 };
+    const mouse = { x: -9999, y: -9999, px: -9999, py: -9999 };
 
     function build() {
       if (!img || !img.complete || !img.naturalWidth) return;
       const dpr = Math.min(devicePixelRatio || 1, 2);
       W = root.clientWidth;
-      cols = W > 600 ? 128 : 66;
-      cellW = W / cols;
-      cellH = cellW;
-      // banner tall enough to hold the portrait, centred
-      H = Math.round((W * 0.62) / cellH) * cellH;
-      rows = Math.round(H / cellH);
+      cols = W > 600 ? 140 : 72;
+      cell = W / cols;
+      // match the source aspect so the portrait fills the whole card
+      H = Math.round((W * (img.naturalHeight / img.naturalWidth)) / cell) * cell;
+      rows = Math.round(H / cell);
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.style.width = `${W}px`;
       canvas.style.height = `${H}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // rasterise the portrait, "contain", centred into the banner
+      // draw the image to "cover" the full banner
       const off = document.createElement('canvas');
       off.width = Math.round(W);
       off.height = Math.round(H);
       const o = off.getContext('2d', { willReadFrequently: true });
-      const iw = img.naturalWidth;
-      const ih = img.naturalHeight;
-      const scale = Math.min((off.width * 0.98) / iw, (off.height * 0.98) / ih);
-      const dw = iw * scale;
-      const dh = ih * scale;
-      const dx = (off.width - dw) / 2;
-      const dy = (off.height - dh) / 2;
-      o.drawImage(img, dx, dy, dw, dh);
+      const scale = Math.max(off.width / img.naturalWidth, off.height / img.naturalHeight);
+      const dw = img.naturalWidth * scale;
+      const dh = img.naturalHeight * scale;
+      o.drawImage(img, (off.width - dw) / 2, (off.height - dh) / 2, dw, dh);
 
       const data = o.getImageData(0, 0, off.width, off.height).data;
-      on = new Array(cols * rows); // here: ink intensity 0..1 per cell
+      val = new Array(cols * rows);
       digits = new Array(cols * rows);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          // average a small block so thin lines + shading survive downsampling
           let sum = 0;
           let cnt = 0;
-          const bx = Math.floor(c * cellW);
-          const by = Math.floor(r * cellH);
-          for (let yy = by; yy < by + cellH && yy < off.height; yy += 2) {
-            for (let xx = bx; xx < bx + cellW && xx < off.width; xx += 2) {
+          const bx = Math.floor(c * cell);
+          const by = Math.floor(r * cell);
+          for (let yy = by; yy < by + cell && yy < off.height; yy += 2) {
+            for (let xx = bx; xx < bx + cell && xx < off.width; xx += 2) {
               const k = (yy * off.width + xx) * 4;
-              const a = data[k + 3];
-              const lum = a > 40 ? 0.299 * data[k] + 0.587 * data[k + 1] + 0.114 * data[k + 2] : 255;
-              sum += 255 - lum;
+              sum += 0.299 * data[k] + 0.587 * data[k + 1] + 0.114 * data[k + 2];
               cnt++;
             }
           }
-          const ink = cnt ? sum / cnt / 255 : 0; // 0 bg .. 1 darkest
-          on[r * cols + c] = Math.pow(ink, 0.72); // lift mid-tones (face shading)
+          const lum = cnt ? sum / cnt : 255;
+          // dark subject -> ink; bright sky/clouds/white hair -> ~0
+          const ink = Math.max(0, Math.min(1, (186 - lum) / 150));
+          val[r * cols + c] = Math.pow(ink, 0.78);
           digits[r * cols + c] = Math.random() < 0.5 ? '0' : '1';
         }
       }
-      ctx.font = `700 ${cellW * 1.12}px ${FONT}`;
+      ctx.font = `700 ${cell * 1.08}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
     }
@@ -100,32 +93,43 @@ import { url } from '../lib/path';
     function draw(t) {
       const animate = !still.matches;
       ctx.clearRect(0, 0, W, H);
-      const period = 5200;
-      const band = ((t % period) / period) * (cols + 24) - 12;
+      // sweeping band that lights the field toward white as it passes
+      const period = 4600;
+      const band = ((t % period) / period) * (cols + 28) - 14;
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
-          const x = c * cellW + cellW / 2;
-          const y = r * cellH + cellH / 2;
-          const near = animate ? Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 120) : 0;
-          const sweep = animate ? Math.max(0, 1 - Math.abs(c - band - r * 0.35) / 6) : 0;
-          const glow = Math.min(1, Math.max(near, sweep));
+          let x = c * cell + cell / 2;
+          let y = r * cell + cell / 2;
 
-          const v = on[i];
-          if (v > 0.12) {
-            // portrait ink — brightness follows the shading, glow lifts it
-            const g = Math.round(28 + 150 * glow);
-            const b = Math.round(24 + 160 * glow);
+          const sweep = animate ? Math.max(0, 1 - Math.abs(c - band - r * 0.35) / 5.5) : 0;
+          const near = animate ? Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 125) : 0;
+          const glow = Math.min(1, Math.max(sweep, near * 1.15));
+          const v = val[i];
+
+          // mouse stirs the field like the old background: flip + jitter nearby
+          if (near > 0.22) {
+            if (Math.random() < near * 0.05) digits[i] = digits[i] === '0' ? '1' : '0';
+            x += (Math.random() - 0.5) * near * 5;
+            y += (Math.random() - 0.5) * near * 5;
+          }
+
+          if (v > 0.1) {
+            // portrait ink: red by default, flashes to white under the glow
+            const g = Math.round(30 + 225 * glow);
+            const b = Math.round(24 + 231 * glow);
             ctx.fillStyle = `rgb(255, ${g}, ${b})`;
             ctx.shadowColor = glow > 0.05 ? `rgba(255, ${g}, ${b}, 0.9)` : 'rgba(255,59,48,0.5)';
-            ctx.shadowBlur = (v > 0.45 ? 4 : 0) + glow * 11;
-            ctx.globalAlpha = Math.min(1, 0.32 + v * 0.72 + glow * 0.2);
+            ctx.shadowBlur = (v > 0.45 ? 4 : 0) + glow * 12;
+            ctx.globalAlpha = Math.min(1, 0.32 + v * 0.7 + glow * 0.3);
           } else {
-            // surrounding faint binary cloud
+            // faint surrounding field: also lit white as the sweep/mouse passes
             ctx.shadowBlur = 0;
-            ctx.fillStyle = '#ff3b30';
-            ctx.globalAlpha = 0.045 + v * 0.5 + glow * 0.18;
+            const g = Math.round(59 + 196 * glow);
+            const b = Math.round(48 + 207 * glow);
+            ctx.fillStyle = `rgb(255, ${g}, ${b})`;
+            ctx.globalAlpha = 0.05 + v * 0.45 + glow * 0.3;
           }
           ctx.fillText(digits[i], x, y);
         }
@@ -136,7 +140,7 @@ import { url } from '../lib/path';
 
     function loop(t) {
       raf = requestAnimationFrame(loop);
-      if (t - last < 45) return;
+      if (t - last < 42) return;
       last = t;
       draw(t);
     }
