@@ -70,17 +70,28 @@ import { url } from '../lib/path';
       }
     }
 
-    // a handful of small gaussian cloud blobs that drift sideways and wrap
+    // small cumulus clouds: each is the union of a few round lobes forming a
+    // puffy silhouette (flat-ish bottom, bumpy top), drifting sideways. the
+    // union of discs reads as a real cloud shape, not a diffuse blob.
+    const CLOUD_SHAPE = [
+      { ox: 0, oy: 0.1, rr: 3.1 }, // core
+      { ox: -3.3, oy: 0.6, rr: 2.3 }, // left base
+      { ox: 3.3, oy: 0.6, rr: 2.3 }, // right base
+      { ox: -5.9, oy: 1.0, rr: 1.7 }, // far-left base
+      { ox: 5.9, oy: 1.0, rr: 1.6 }, // far-right base
+      { ox: -1.7, oy: -1.8, rr: 2.1 }, // top-left puff
+      { ox: 1.9, oy: -2.0, rr: 2.3 }, // top-right puff
+    ];
+
     function makeClouds() {
       clouds = [];
-      const n = W > 600 ? 4 : 3;
+      const n = W > 600 ? 3 : 2;
       for (let k = 0; k < n; k++) {
         clouds.push({
           x: Math.random() * cols,
-          y: rows * (0.08 + Math.random() * 0.5),
-          rx: 9 + Math.random() * 7,
-          ry: 4 + Math.random() * 4,
-          vx: (0.02 + Math.random() * 0.035) * (Math.random() < 0.5 ? 1 : -1),
+          y: rows * (0.05 + Math.random() * 0.28), // up in the sky
+          sc: 0.8 + Math.random() * 0.5, // small
+          vx: (0.015 + Math.random() * 0.03) * (Math.random() < 0.5 ? 1 : -1),
         });
       }
     }
@@ -88,20 +99,26 @@ import { url } from '../lib/path';
     function driftClouds() {
       for (const cl of clouds) {
         cl.x += cl.vx;
-        const pad = cl.rx * 2.5;
+        const pad = cl.sc * 10;
         if (cl.x < -pad) cl.x = cols + pad;
         else if (cl.x > cols + pad) cl.x = -pad;
       }
     }
 
+    // fill amount 0..1 inside the cloud silhouette (max over lobes = union)
     function cloudAt(c, r) {
-      let s = 0;
+      let best = 0;
       for (const cl of clouds) {
-        const dx = (c - cl.x) / cl.rx;
-        const dy = (r - cl.y) / cl.ry;
-        s += Math.exp(-(dx * dx + dy * dy));
+        for (let k = 0; k < CLOUD_SHAPE.length; k++) {
+          const lb = CLOUD_SHAPE[k];
+          const dx = c - cl.x - lb.ox * cl.sc;
+          const dy = r - cl.y - lb.oy * cl.sc;
+          const rr = lb.rr * cl.sc;
+          const vv = 1 - Math.hypot(dx, dy) / rr;
+          if (vv > best) best = vv;
+        }
       }
-      return s;
+      return best;
     }
 
     function build() {
@@ -222,24 +239,24 @@ import { url } from '../lib/path';
           // ---- background: only clouds ever render here, never wake energy,
           // so at rest the field is clean black and the mouse can't smear it.
           if (v < 0.06) {
-            const ci = animate ? cloudAt(c, r) : 0;
-            if (ci < 0.14) continue;
-            const t = Math.min(1, ci);
-            if (animate && Math.random() < 0.025) {
+            const t = animate ? cloudAt(c, r) : 0;
+            if (t < 0.12) continue; // outside the cloud silhouette -> black
+            if (animate && Math.random() < 0.03) {
               digits[i] = Math.random() < 0.5 ? '0' : '1';
             }
-            // red at the soft edges, white toward the dense core
-            const whiteness = Math.max(0, Math.min(1, (t - 0.22) / 0.5));
-            const g = Math.round(52 + 190 * whiteness);
-            const b = Math.round(46 + 194 * whiteness);
+            // red at the soft edge, white toward the puffy core
+            const whiteness = Math.max(0, Math.min(1, (t - 0.1) / 0.55));
+            const g = Math.round(44 + 200 * whiteness);
+            const b = Math.round(38 + 204 * whiteness);
             ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-            ctx.shadowBlur = 0;
-            ctx.globalAlpha = Math.min(0.72, t * 0.82);
+            ctx.shadowColor = `rgba(255, 220, 215, ${whiteness * 0.4})`;
+            ctx.shadowBlur = whiteness * 3;
+            ctx.globalAlpha = Math.min(0.85, 0.3 + t * 0.62);
             ctx.fillText(digits[i], x, y);
             continue;
           }
 
-          // ---- portrait ----
+          // ---- portrait (the mouse effect lives only here, never the bg) ----
           const e = animate && heat ? heat[i] : 0;
 
           // idle life — livelier value churn plus a slow bright wave. smooth,
@@ -250,30 +267,34 @@ import { url } from '../lib/path';
             twinkle = 0.88 + 0.12 * Math.sin(now * 0.0016 - (r + c) * 0.18);
           }
 
-          // pointer wake: scramble the digits it passes and warm them toward
-          // white — but gently and capped, so the bright face/hair never
-          // washes to a solid white blob. heat decays fast, so it snaps back.
-          let white = 0;
+          // base portrait colour (red -> white by brightness)
+          const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06);
+          let cr = 255;
+          let cg = Math.round(36 + 200 * lift);
+          let cb = Math.round(28 + 205 * lift);
+
+          // pointer wake: invert the colour of the glyphs the cursor crosses,
+          // like a decode scan flipping each cell to its negative (red -> cyan).
+          // heat decays fast, so the inversion trails the cursor and snaps back.
+          let inv = 0;
           if (e > 0.04) {
             if (Math.random() < Math.min(0.5, e * 0.5)) {
               digits[i] = Math.random() < 0.5 ? '0' : '1';
             }
-            white = Math.min(0.5, e * 0.6);
+            inv = Math.min(1, e * 1.25);
+            cr = Math.round(cr + (255 - 2 * cr) * inv);
+            cg = Math.round(cg + (255 - 2 * cg) * inv);
+            cb = Math.round(cb + (255 - 2 * cb) * inv);
           }
 
-          // bri carves the facial detail; the lift is the look the portrait
-          // keeps at rest. the wake only blends a little toward white on top.
-          const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06);
-          let g = Math.round(36 + 200 * lift);
-          let b = Math.round(28 + 205 * lift);
-          if (white > 0) {
-            g = Math.round(g + (255 - g) * white * 0.6);
-            b = Math.round(b + (255 - b) * white * 0.6);
+          ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
+          if (inv > 0) {
+            ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, ${Math.min(0.6, inv)})`;
+            ctx.shadowBlur = Math.min(6, inv * 7);
+          } else {
+            ctx.shadowBlur = 0;
           }
-          ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-          ctx.shadowColor = `rgba(255, 255, 255, ${Math.min(0.45, white)})`;
-          ctx.shadowBlur = white * 5;
-          ctx.globalAlpha = Math.min(1, (0.46 + v * 0.54) * twinkle + white * 0.12);
+          ctx.globalAlpha = Math.min(1, (0.46 + v * 0.54) * twinkle + inv * 0.3);
           ctx.fillText(digits[i], x, y);
         }
       }
