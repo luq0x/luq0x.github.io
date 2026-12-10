@@ -338,6 +338,8 @@
     gap: 1rem;
     padding-block: 1.25rem;
     border-top: 1px dashed var(--color-rule);
+    /* opaque so backdrop centipedes don't crawl across the card */
+    background-color: var(--color-bg);
   }
 
   @media (min-width: 640px) {

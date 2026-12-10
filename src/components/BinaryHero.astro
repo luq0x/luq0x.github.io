@@ -110,7 +110,7 @@ import { url } from '../lib/path';
       if (!img || !img.complete || !img.naturalWidth) return;
       const dpr = Math.min(devicePixelRatio || 1, 2);
       W = root.clientWidth;
-      cols = W > 600 ? 140 : 72;
+      cols = W > 600 ? 168 : 88;
       cell = W / cols;
       // match the source aspect so the portrait fills the whole card
       H = Math.round((W * (img.naturalHeight / img.naturalWidth)) / cell) * cell;
@@ -133,19 +133,20 @@ import { url } from '../lib/path';
       o.drawImage(img, (off.width - dw) / 2, (off.height - dh) / 2, dw, dh);
 
       const data = o.getImageData(0, 0, off.width, off.height).data;
-      val = new Array(cols * rows);
-      bri = new Array(cols * rows);
-      digits = new Array(cols * rows);
+      const n = cols * rows;
+      val = new Array(n);
+      bri = new Array(n);
+      digits = new Array(n);
+      const lum = new Float32Array(n); // per-cell luminance (subject only)
+      const cov = new Float32Array(n); // coverage (alpha mask)
 
-      // the source is a cut-out (transparent background): only the covered
-      // cells become digits, so the portrait sits clean on black. hair/face
-      // read bright, the coat deep red, nothing fills the empty background.
+      // pass 1: per-cell luminance + coverage over the cut-out
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
           let lsum = 0;
           let lcnt = 0;
-          let cov = 0;
+          let covc = 0;
           let tot = 0;
           const bx = Math.floor(c * cell);
           const by = Math.floor(r * cell);
@@ -156,17 +157,47 @@ import { url } from '../lib/path';
               if (data[k + 3] > 128) {
                 lsum += 0.299 * data[k] + 0.587 * data[k + 1] + 0.114 * data[k + 2];
                 lcnt++;
-                cov++;
+                covc++;
               }
             }
           }
-          const coverage = tot ? cov / tot : 0;
-          const L = lcnt ? lsum / lcnt / 255 : 0;
-          bri[i] = L;
-          // background -> empty; subject -> density with a floor so the whole
-          // silhouette (coat included) stays visible, brighter where lighter
-          val[i] = coverage < 0.45 ? 0 : Math.min(1, 0.34 + 0.78 * L);
+          cov[i] = tot ? covc / tot : 0;
+          lum[i] = lcnt ? lsum / lcnt / 255 : 0;
           digits[i] = Math.random() < 0.5 ? '0' : '1';
+        }
+      }
+
+      // pass 2: local mean (over covered neighbours) -> carve the dark facial
+      // features (eyes, nose, mouth, outline) as clear lines on a mid-bright
+      // face, so the portrait keeps its detail instead of washing out.
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          if (cov[i] < 0.45) {
+            val[i] = 0;
+            bri[i] = 0;
+            continue;
+          }
+          let msum = 0;
+          let mcnt = 0;
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const rr = r + dr;
+              const cc = c + dc;
+              if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+              const j = rr * cols + cc;
+              if (cov[j] < 0.45) continue;
+              msum += lum[j];
+              mcnt += 1;
+            }
+          }
+          const L = lum[i];
+          const Lb = mcnt ? msum / mcnt : L; // wider local mean
+          const tone = 0.3 + 0.5 * L; // face as a mid-bright surface
+          const darkf = Math.max(0, Lb - L); // darker-than-neighbours => feature
+          const b2 = Math.max(0, Math.min(1, tone - darkf * 3.4));
+          bri[i] = b2;
+          val[i] = Math.min(1, 0.28 + 0.72 * b2);
         }
       }
       ctx.font = `700 ${cell * 1.08}px ${FONT}`;
@@ -193,33 +224,29 @@ import { url } from '../lib/path';
           let y = r * cell + cell / 2;
           const isPortrait = v >= 0.06;
 
-          // idle life: even with no mouse, the portrait's 0/1 keep flipping,
-          // twinkle and drift a hair, so the retrato feels alive
+          // idle life — subtle, never distorts the image: the 0/1 occasionally
+          // flip value and gently twinkle in place. no movement.
           let twinkle = 1;
           if (animate && isPortrait) {
-            if (Math.random() < 0.016) digits[i] = digits[i] === '0' ? '1' : '0';
-            x += Math.sin(now * 0.0016 + i * 0.7) * 0.8;
-            y += Math.cos(now * 0.0013 + i * 1.1) * 0.8;
-            twinkle = 0.82 + 0.18 * Math.sin(now * 0.0032 + i * 0.9);
+            if (Math.random() < 0.012) digits[i] = digits[i] === '0' ? '1' : '0';
+            twinkle = 0.9 + 0.1 * Math.sin(now * 0.0028 + i * 0.9);
           }
 
-          // pointer wake: the digits it touches shimmer red<->white and get a
-          // little distorted; occasional flip. no drifting across the card.
+          // pointer wake: the digits it touches shimmer red<->white, with just a
+          // hair of distortion. occasional flip. no drifting across the card.
           let white = 0;
           if (e > 0.04) {
-            if (Math.random() < e * 0.25) digits[i] = digits[i] === '0' ? '1' : '0';
-            // oscillate between red and white along the wake
+            if (Math.random() < e * 0.2) digits[i] = digits[i] === '0' ? '1' : '0';
             const osc = 0.55 + 0.45 * Math.sin(now * 0.009 + (r * 0.7 + c * 0.5));
             white = Math.min(1, e * (0.65 + osc));
-            // wobble the glyph a touch so 0/1 look distorted as it passes
-            const wob = e * 2.4;
+            const wob = e * 1.1;
             x += Math.sin(now * 0.02 + i * 1.3) * wob;
             y += Math.cos(now * 0.017 + i * 0.9) * wob;
           }
 
-          // mid tones (the face/skin) lifted so Kaneki's face reads clearer and
-          // brighter; hair stays bright, coat deep red, the wake adds white
-          const lift = Math.min(1, Math.pow(bri[i], 0.62) * 1.08 + 0.16 + white * 1.5);
+          // bri already carves the facial detail; a gentle lift keeps the face
+          // readable without washing the eyes/nose/mouth out. wake adds white.
+          const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06 + white * 1.5);
           const g = Math.round(36 + 200 * lift);
           const b = Math.round(28 + 205 * lift);
           ctx.fillStyle = `rgb(255, ${g}, ${b})`;
@@ -229,7 +256,7 @@ import { url } from '../lib/path';
           ctx.globalAlpha =
             v < 0.06
               ? Math.min(0.95, e * 1.15)
-              : Math.min(1, (0.5 + dens * 0.5) * twinkle + white * 0.2);
+              : Math.min(1, (0.46 + dens * 0.54) * twinkle + white * 0.2);
           ctx.fillText(digits[i], x, y);
         }
       }
