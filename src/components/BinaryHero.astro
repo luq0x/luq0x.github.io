@@ -36,74 +36,72 @@ import { url } from '../lib/path';
     let digits = [];
     let raf = 0;
     let last = 0;
-    let fluid = null;
+    let heat = null; // pointer wake, bounded + decaying (no advection)
+    let clouds = []; // small binary clouds drifting behind the portrait
     const mouse = { x: -9999, y: -9999 };
 
-    // Tiny fluid: an energy + velocity field the pointer stirs, advects and
-    // diffuses — the same effect as the old background, scoped to this canvas.
-    function createFluid(cols, rows) {
-      const n = cols * rows;
-      let en = new Float32Array(n);
-      let vx = new Float32Array(n);
-      let vy = new Float32Array(n);
-      let en2 = new Float32Array(n);
-      let vx2 = new Float32Array(n);
-      let vy2 = new Float32Array(n);
-      const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-
-      function inject(cx, cy, dx, dy, radius) {
-        const speed = Math.min(Math.hypot(dx, dy), 4);
-        const x0 = Math.max(0, Math.floor(cx - radius));
-        const x1 = Math.min(cols - 1, Math.ceil(cx + radius));
-        const y0 = Math.max(0, Math.floor(cy - radius));
-        const y1 = Math.min(rows - 1, Math.ceil(cy + radius));
-        for (let r = y0; r <= y1; r++) {
-          for (let c = x0; c <= x1; c++) {
-            const d = Math.hypot(c - cx, r - cy);
-            if (d >= radius) continue;
-            const f = (1 - d / radius) ** 2;
-            const i = r * cols + c;
-            en[i] = Math.min(1.8, en[i] + f * (0.26 + speed * 0.3));
-            vx[i] = clamp(vx[i] + dx * f * 0.7, -3, 3);
-            vy[i] = clamp(vy[i] + dy * f * 0.7, -3, 3);
-          }
+    // Pointer wake: a bounded per-cell "heat" field. The cursor injects a
+    // soft radial bump and every cell decays uniformly each frame. No
+    // advection, so energy can never stream off into the background and
+    // pile up in a corner (the old triangle bug). It only touches the
+    // portrait; the dark background never renders wake energy.
+    function injectHeat(cx, cy, radius) {
+      if (!heat) return;
+      const x0 = Math.max(0, Math.floor(cx - radius));
+      const x1 = Math.min(cols - 1, Math.ceil(cx + radius));
+      const y0 = Math.max(0, Math.floor(cy - radius));
+      const y1 = Math.min(rows - 1, Math.ceil(cy + radius));
+      for (let r = y0; r <= y1; r++) {
+        for (let c = x0; c <= x1; c++) {
+          const d = Math.hypot(c - cx, r - cy);
+          if (d >= radius) continue;
+          const f = (1 - d / radius) ** 2;
+          const i = r * cols + c;
+          heat[i] = Math.min(1, heat[i] + f * 0.7);
         }
       }
+    }
 
-      function step() {
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const i = r * cols + c;
-            const sc = clamp(Math.round(c - vx[i] * 0.9), 0, cols - 1);
-            const sr = clamp(Math.round(r - vy[i] * 0.9), 0, rows - 1);
-            const j = sr * cols + sc;
-            const l = c > 0 ? j - 1 : j;
-            const rt = c < cols - 1 ? j + 1 : j;
-            const u = r > 0 ? j - cols : j;
-            const d = r < rows - 1 ? j + cols : j;
-            en2[i] = (en[j] * 0.52 + (en[l] + en[rt] + en[u] + en[d]) * 0.12) * 0.96;
-            vx2[i] = (vx[j] * 0.52 + (vx[l] + vx[rt] + vx[u] + vx[d]) * 0.12) * 0.96;
-            vy2[i] = (vy[j] * 0.52 + (vy[l] + vy[rt] + vy[u] + vy[d]) * 0.12) * 0.96;
-          }
-        }
-        [en, en2] = [en2, en];
-        [vx, vx2] = [vx2, vx];
-        [vy, vy2] = [vy2, vy];
+    function decayHeat() {
+      if (!heat) return;
+      for (let i = 0; i < heat.length; i++) {
+        const h = heat[i] * 0.86;
+        heat[i] = h < 0.004 ? 0 : h;
       }
+    }
 
-      return {
-        inject,
-        step,
-        get en() {
-          return en;
-        },
-        get vx() {
-          return vx;
-        },
-        get vy() {
-          return vy;
-        },
-      };
+    // a handful of small gaussian cloud blobs that drift sideways and wrap
+    function makeClouds() {
+      clouds = [];
+      const n = W > 600 ? 4 : 3;
+      for (let k = 0; k < n; k++) {
+        clouds.push({
+          x: Math.random() * cols,
+          y: rows * (0.08 + Math.random() * 0.5),
+          rx: 9 + Math.random() * 7,
+          ry: 4 + Math.random() * 4,
+          vx: (0.02 + Math.random() * 0.035) * (Math.random() < 0.5 ? 1 : -1),
+        });
+      }
+    }
+
+    function driftClouds() {
+      for (const cl of clouds) {
+        cl.x += cl.vx;
+        const pad = cl.rx * 2.5;
+        if (cl.x < -pad) cl.x = cols + pad;
+        else if (cl.x > cols + pad) cl.x = -pad;
+      }
+    }
+
+    function cloudAt(c, r) {
+      let s = 0;
+      for (const cl of clouds) {
+        const dx = (c - cl.x) / cl.rx;
+        const dy = (r - cl.y) / cl.ry;
+        s += Math.exp(-(dx * dx + dy * dy));
+      }
+      return s;
     }
 
     function build() {
@@ -115,7 +113,8 @@ import { url } from '../lib/path';
       // match the source aspect so the portrait fills the whole card
       H = Math.round((W * (img.naturalHeight / img.naturalWidth)) / cell) * cell;
       rows = Math.round(H / cell);
-      fluid = createFluid(cols, rows);
+      heat = new Float32Array(cols * rows);
+      makeClouds();
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.style.width = `${W}px`;
@@ -207,55 +206,74 @@ import { url } from '../lib/path';
 
     function draw(now) {
       const animate = !still.matches;
-      if (fluid && animate) fluid.step();
+      if (animate) {
+        decayHeat();
+        driftClouds();
+      }
       ctx.clearRect(0, 0, W, H);
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
           const v = val[i];
-          const e = animate && fluid ? Math.min(1, fluid.en[i]) : 0;
-
-          // the portrait is always drawn; empty background only ripples where
-          // the fluid has energy, so it returns to clean black at rest
-          if (v < 0.06 && e < 0.08) continue;
-
           const x = c * cell + cell / 2;
           const y = r * cell + cell / 2;
-          const isPortrait = v >= 0.06;
 
-          // idle life — a slow bright wave travels across the portrait, with a
-          // very occasional value flip. smooth, in place, never distorts.
+          // ---- background: only clouds ever render here, never wake energy,
+          // so at rest the field is clean black and the mouse can't smear it.
+          if (v < 0.06) {
+            const ci = animate ? cloudAt(c, r) : 0;
+            if (ci < 0.14) continue;
+            const t = Math.min(1, ci);
+            if (animate && Math.random() < 0.025) {
+              digits[i] = Math.random() < 0.5 ? '0' : '1';
+            }
+            // red at the soft edges, white toward the dense core
+            const whiteness = Math.max(0, Math.min(1, (t - 0.22) / 0.5));
+            const g = Math.round(52 + 190 * whiteness);
+            const b = Math.round(46 + 194 * whiteness);
+            ctx.fillStyle = `rgb(255, ${g}, ${b})`;
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = Math.min(0.72, t * 0.82);
+            ctx.fillText(digits[i], x, y);
+            continue;
+          }
+
+          // ---- portrait ----
+          const e = animate && heat ? heat[i] : 0;
+
+          // idle life — livelier value churn plus a slow bright wave. smooth,
+          // in place, never distorts the face.
           let twinkle = 1;
-          if (animate && isPortrait) {
-            if (Math.random() < 0.004) digits[i] = digits[i] === '0' ? '1' : '0';
+          if (animate) {
+            if (Math.random() < 0.022) digits[i] = digits[i] === '0' ? '1' : '0';
             twinkle = 0.88 + 0.12 * Math.sin(now * 0.0016 - (r + c) * 0.18);
           }
 
-          // pointer "decrypt scanner": in the cursor's wake the digits scramble
-          // fast and flare white, like the portrait is being decoded, then cool
-          // back to red. energy diffuses/decays so it trails. no displacement.
+          // pointer wake: scramble the digits it passes and warm them toward
+          // white — but gently and capped, so the bright face/hair never
+          // washes to a solid white blob. heat decays fast, so it snaps back.
           let white = 0;
-          if (e > 0.03) {
-            if (Math.random() < Math.min(0.6, e * 0.55)) {
+          if (e > 0.04) {
+            if (Math.random() < Math.min(0.5, e * 0.5)) {
               digits[i] = Math.random() < 0.5 ? '0' : '1';
             }
-            white = Math.min(1, e * 1.35);
+            white = Math.min(0.5, e * 0.6);
           }
 
-          // bri already carves the facial detail; a gentle lift keeps the face
-          // readable without washing the eyes/nose/mouth out. wake adds white.
-          const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06 + white * 1.5);
-          const g = Math.round(36 + 200 * lift);
-          const b = Math.round(28 + 205 * lift);
+          // bri carves the facial detail; the lift is the look the portrait
+          // keeps at rest. the wake only blends a little toward white on top.
+          const lift = Math.min(1, Math.pow(bri[i], 0.9) * 1.04 + 0.06);
+          let g = Math.round(36 + 200 * lift);
+          let b = Math.round(28 + 205 * lift);
+          if (white > 0) {
+            g = Math.round(g + (255 - g) * white * 0.6);
+            b = Math.round(b + (255 - b) * white * 0.6);
+          }
           ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${Math.min(0.85, white)})`;
-          ctx.shadowBlur = white * 9;
-          const dens = Math.max(v, e * 0.95);
-          ctx.globalAlpha =
-            v < 0.06
-              ? Math.min(0.92, e * 1.1)
-              : Math.min(1, (0.46 + dens * 0.54) * twinkle + white * 0.25);
+          ctx.shadowColor = `rgba(255, 255, 255, ${Math.min(0.45, white)})`;
+          ctx.shadowBlur = white * 5;
+          ctx.globalAlpha = Math.min(1, (0.46 + v * 0.54) * twinkle + white * 0.12);
           ctx.fillText(digits[i], x, y);
         }
       }
@@ -281,8 +299,8 @@ import { url } from '../lib/path';
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      if (fluid && cell && mouse.x > -9000) {
-        fluid.inject(mx / cell, my / cell, (mx - mouse.x) / cell, (my - mouse.y) / cell, 6);
+      if (heat && cell) {
+        injectHeat(mx / cell, my / cell, 5.5);
       }
       mouse.x = mx;
       mouse.y = my;
