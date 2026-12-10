@@ -36,7 +36,75 @@ import { url } from '../lib/path';
     let digits = [];
     let raf = 0;
     let last = 0;
-    const mouse = { x: -9999, y: -9999, px: -9999, py: -9999 };
+    let fluid = null;
+    const mouse = { x: -9999, y: -9999 };
+
+    // Tiny fluid: an energy + velocity field the pointer stirs, advects and
+    // diffuses — the same effect as the old background, scoped to this canvas.
+    function createFluid(cols, rows) {
+      const n = cols * rows;
+      let en = new Float32Array(n);
+      let vx = new Float32Array(n);
+      let vy = new Float32Array(n);
+      let en2 = new Float32Array(n);
+      let vx2 = new Float32Array(n);
+      let vy2 = new Float32Array(n);
+      const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+      function inject(cx, cy, dx, dy, radius) {
+        const speed = Math.min(Math.hypot(dx, dy), 4);
+        const x0 = Math.max(0, Math.floor(cx - radius));
+        const x1 = Math.min(cols - 1, Math.ceil(cx + radius));
+        const y0 = Math.max(0, Math.floor(cy - radius));
+        const y1 = Math.min(rows - 1, Math.ceil(cy + radius));
+        for (let r = y0; r <= y1; r++) {
+          for (let c = x0; c <= x1; c++) {
+            const d = Math.hypot(c - cx, r - cy);
+            if (d >= radius) continue;
+            const f = (1 - d / radius) ** 2;
+            const i = r * cols + c;
+            en[i] = Math.min(1.8, en[i] + f * (0.26 + speed * 0.3));
+            vx[i] = clamp(vx[i] + dx * f * 0.7, -3, 3);
+            vy[i] = clamp(vy[i] + dy * f * 0.7, -3, 3);
+          }
+        }
+      }
+
+      function step() {
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const i = r * cols + c;
+            const sc = clamp(Math.round(c - vx[i] * 0.9), 0, cols - 1);
+            const sr = clamp(Math.round(r - vy[i] * 0.9), 0, rows - 1);
+            const j = sr * cols + sc;
+            const l = c > 0 ? j - 1 : j;
+            const rt = c < cols - 1 ? j + 1 : j;
+            const u = r > 0 ? j - cols : j;
+            const d = r < rows - 1 ? j + cols : j;
+            en2[i] = (en[j] * 0.52 + (en[l] + en[rt] + en[u] + en[d]) * 0.12) * 0.96;
+            vx2[i] = (vx[j] * 0.52 + (vx[l] + vx[rt] + vx[u] + vx[d]) * 0.12) * 0.96;
+            vy2[i] = (vy[j] * 0.52 + (vy[l] + vy[rt] + vy[u] + vy[d]) * 0.12) * 0.96;
+          }
+        }
+        [en, en2] = [en2, en];
+        [vx, vx2] = [vx2, vx];
+        [vy, vy2] = [vy2, vy];
+      }
+
+      return {
+        inject,
+        step,
+        get en() {
+          return en;
+        },
+        get vx() {
+          return vx;
+        },
+        get vy() {
+          return vy;
+        },
+      };
+    }
 
     function build() {
       if (!img || !img.complete || !img.naturalWidth) return;
@@ -47,6 +115,7 @@ import { url } from '../lib/path';
       // match the source aspect so the portrait fills the whole card
       H = Math.round((W * (img.naturalHeight / img.naturalWidth)) / cell) * cell;
       rows = Math.round(H / cell);
+      fluid = createFluid(cols, rows);
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.style.width = `${W}px`;
@@ -107,37 +176,37 @@ import { url } from '../lib/path';
 
     function draw() {
       const animate = !still.matches;
+      if (fluid && animate) fluid.step();
       ctx.clearRect(0, 0, W, H);
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
-          let x = c * cell + cell / 2;
-          let y = r * cell + cell / 2;
-
-          const near = animate ? Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 125) : 0;
           const v = val[i];
+          const e = animate && fluid ? Math.min(1, fluid.en[i]) : 0;
 
-          // only the portrait is drawn; the background stays black, but the
-          // mouse reveals faint digits around the cursor like the old bg
-          if (v < 0.06 && near < 0.12) continue;
+          // the portrait is always drawn; empty background only ripples where
+          // the fluid has energy, so it returns to clean black at rest
+          if (v < 0.06 && e < 0.08) continue;
 
-          // mouse stirs the field like the old background: flip + jitter nearby
-          if (near > 0.22) {
-            if (Math.random() < near * 0.05) digits[i] = digits[i] === '0' ? '1' : '0';
-            x += (Math.random() - 0.5) * near * 5;
-            y += (Math.random() - 0.5) * near * 5;
+          // the pointer stirs the field: digits flip, drift along the flow and
+          // turn white — the fluid wake, no hard circular glow
+          if (animate && Math.random() < e * 0.3) {
+            digits[i] = digits[i] === '0' ? '1' : '0';
           }
+          const x = c * cell + cell / 2 + (fluid ? fluid.vx[i] * e * 6 : 0);
+          const y = r * cell + cell / 2 + (fluid ? fluid.vy[i] * e * 6 : 0);
 
-          // brighter source (hair/face) -> lighter red toward white; the dark
-          // coat stays deep red. the mouse glow pushes nearby digits white.
-          const lift = Math.min(1, bri[i] * 1.05 + 0.08 + near);
+          // mid tones (the face/skin) lifted a touch so Kaneki's face reads
+          // clearer; hair stays bright, coat deep red, energy pushes to white
+          const lift = Math.min(1, Math.pow(bri[i], 0.78) * 1.05 + 0.08 + e * 1.9);
           const g = Math.round(36 + 200 * lift);
           const b = Math.round(28 + 205 * lift);
           ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${0.35 + near * 0.5})`;
-          ctx.shadowBlur = (v > 0.6 ? 3 : 1) + near * 10;
-          ctx.globalAlpha = Math.min(1, 0.4 + v * 0.6 + near * 0.3);
+          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${Math.min(0.9, e)})`;
+          ctx.shadowBlur = e * 9;
+          const dens = Math.max(v, e * 0.95);
+          ctx.globalAlpha = v < 0.06 ? Math.min(0.95, e * 1.15) : Math.min(1, 0.44 + dens * 0.56 + e * 0.2);
           ctx.fillText(digits[i], x, y);
         }
       }
@@ -147,7 +216,7 @@ import { url } from '../lib/path';
 
     function loop(t) {
       raf = requestAnimationFrame(loop);
-      if (t - last < 60) return;
+      if (t - last < 45) return;
       last = t;
       draw();
     }
@@ -161,8 +230,13 @@ import { url } from '../lib/path';
 
     root.addEventListener('mousemove', (e) => {
       const rect = canvas.getBoundingClientRect();
-      mouse.x = e.clientX - rect.left;
-      mouse.y = e.clientY - rect.top;
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      if (fluid && cell && mouse.x > -9000) {
+        fluid.inject(mx / cell, my / cell, (mx - mouse.x) / cell, (my - mouse.y) / cell, 6);
+      }
+      mouse.x = mx;
+      mouse.y = my;
     });
     root.addEventListener('mouseleave', () => {
       mouse.x = mouse.y = -9999;
