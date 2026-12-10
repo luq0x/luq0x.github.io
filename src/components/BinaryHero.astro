@@ -7,7 +7,7 @@ import { url } from '../lib/path';
 <div
   class="hero-binary"
   data-binary-hero
-  data-src={url('/kaneki-hero.png')}
+  data-src={url('/kaneki-cut.png')}
   role="img"
   aria-label={profile.name}
 >
@@ -31,7 +31,8 @@ import { url } from '../lib/path';
     let cell = 0;
     let cols = 0;
     let rows = 0;
-    let val = []; // ink intensity 0..1 per cell
+    let val = []; // draw density 0..1 per cell (0 = background)
+    let bri = []; // source luminance 0..1 per cell (color brightness)
     let digits = [];
     let raf = 0;
     let last = 0;
@@ -64,46 +65,38 @@ import { url } from '../lib/path';
 
       const data = o.getImageData(0, 0, off.width, off.height).data;
       val = new Array(cols * rows);
+      bri = new Array(cols * rows);
       digits = new Array(cols * rows);
 
-      // pass 1: average luminance per cell (0..1)
-      const lg = new Array(cols * rows);
+      // the source is a cut-out (transparent background): only the covered
+      // cells become digits, so the portrait sits clean on black. hair/face
+      // read bright, the coat deep red, nothing fills the empty background.
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          let sum = 0;
-          let cnt = 0;
+          const i = r * cols + c;
+          let lsum = 0;
+          let lcnt = 0;
+          let cov = 0;
+          let tot = 0;
           const bx = Math.floor(c * cell);
           const by = Math.floor(r * cell);
           for (let yy = by; yy < by + cell && yy < off.height; yy += 2) {
             for (let xx = bx; xx < bx + cell && xx < off.width; xx += 2) {
               const k = (yy * off.width + xx) * 4;
-              sum += 0.299 * data[k] + 0.587 * data[k + 1] + 0.114 * data[k + 2];
-              cnt++;
+              tot++;
+              if (data[k + 3] > 128) {
+                lsum += 0.299 * data[k] + 0.587 * data[k + 1] + 0.114 * data[k + 2];
+                lcnt++;
+                cov++;
+              }
             }
           }
-          lg[r * cols + c] = (cnt ? sum / cnt : 255) / 255;
-        }
-      }
-
-      // pass 2: ink = edges (the line art: hair, eyes, face contour) + the
-      // dark coat. flat bright sky/clouds stay empty so the subject reads.
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const i = r * cols + c;
-          const L = lg[i];
-          const up = lg[(Math.max(0, r - 1)) * cols + c];
-          const dn = lg[(Math.min(rows - 1, r + 1)) * cols + c];
-          const lf = lg[r * cols + Math.max(0, c - 1)];
-          const rt = lg[r * cols + Math.min(cols - 1, c + 1)];
-          const edge =
-            (Math.abs(L - up) + Math.abs(L - dn) + Math.abs(L - lf) + Math.abs(L - rt)) / 4;
-          const dark = Math.max(0, (0.34 - L) / 0.34); // coat + deep shadow
-          // faint fill for the face/skin (mid tones) so it reads as a surface,
-          // while the bright sky stays empty
-          const mid = L > 0.42 && L < 0.72 ? 0.28 : 0;
-          let s = edge * 3.0 + dark * 1.05 + mid;
-          if (L > 0.72) s *= 0.4; // tame flat sky / clouds
-          val[i] = Math.min(1, Math.pow(s, 0.82));
+          const coverage = tot ? cov / tot : 0;
+          const L = lcnt ? lsum / lcnt / 255 : 0;
+          bri[i] = L;
+          // background -> empty; subject -> density with a floor so the whole
+          // silhouette (coat included) stays visible, brighter where lighter
+          val[i] = coverage < 0.45 ? 0 : Math.min(1, 0.34 + 0.78 * L);
           digits[i] = Math.random() < 0.5 ? '0' : '1';
         }
       }
@@ -125,8 +118,8 @@ import { url } from '../lib/path';
           const near = animate ? Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 125) : 0;
           const v = val[i];
 
-          // only the subject (lines + coat) is drawn; the empty sky stays dark,
-          // but the mouse reveals faint digits around the cursor like the old bg
+          // only the portrait is drawn; the background stays black, but the
+          // mouse reveals faint digits around the cursor like the old bg
           if (v < 0.06 && near < 0.12) continue;
 
           // mouse stirs the field like the old background: flip + jitter nearby
@@ -136,14 +129,15 @@ import { url } from '../lib/path';
             y += (Math.random() - 0.5) * near * 5;
           }
 
-          // red by default, pushed toward white under the mouse glow
-          const lift = Math.min(1, v * 0.5 + near);
-          const g = Math.round(40 + 200 * lift);
-          const b = Math.round(32 + 206 * lift);
+          // brighter source (hair/face) -> lighter red toward white; the dark
+          // coat stays deep red. the mouse glow pushes nearby digits white.
+          const lift = Math.min(1, bri[i] * 1.05 + 0.08 + near);
+          const g = Math.round(36 + 200 * lift);
+          const b = Math.round(28 + 205 * lift);
           ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${0.4 + near * 0.5})`;
-          ctx.shadowBlur = (v > 0.5 ? 4 : 1) + near * 10;
-          ctx.globalAlpha = Math.min(1, 0.25 + v * 0.75 + near * 0.3);
+          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${0.35 + near * 0.5})`;
+          ctx.shadowBlur = (v > 0.6 ? 3 : 1) + near * 10;
+          ctx.globalAlpha = Math.min(1, 0.4 + v * 0.6 + near * 0.3);
           ctx.fillText(digits[i], x, y);
         }
       }
