@@ -567,8 +567,8 @@
   /* hero + command blocks */
   .kaneki-banner {
     position: relative;
-    width: min(440px, 86%);
-    margin-top: 1rem;
+    width: 100%;
+    margin-top: 0.75rem;
     margin-bottom: 2.25rem;
     isolation: isolate;
   }
@@ -577,16 +577,16 @@
     display: block;
     width: 100%;
     height: auto;
-    -webkit-mask-image: radial-gradient(128% 120% at 50% 44%, #000 52%, transparent 100%);
-    mask-image: radial-gradient(128% 120% at 50% 44%, #000 52%, transparent 100%);
+    -webkit-mask-image: radial-gradient(118% 118% at 50% 50%, #000 66%, transparent 100%);
+    mask-image: radial-gradient(118% 118% at 50% 50%, #000 66%, transparent 100%);
   }
 
   .kaneki-banner::before {
     content: '';
     position: absolute;
-    inset: -12% -10% -6%;
+    inset: -6% -4%;
     z-index: -1;
-    background: radial-gradient(52% 52% at 50% 44%, rgb(255 59 48 / 0.16), transparent 72%);
+    background: radial-gradient(60% 60% at 50% 48%, rgb(255 59 48 / 0.12), transparent 74%);
   }
 
   .cmd-block + .cmd-block {

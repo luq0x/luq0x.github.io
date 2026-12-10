@@ -26,7 +26,7 @@ export const strings = {
     status: 'Online',
     localTime: 'Horário local',
     heroLead:
-      'Pentester de dia, bug hunter de noite. Aqui eu mostro os bugs que acho e como cheguei neles.',
+      'Pentester profissional e, nas horas vagas, bug hunter e security researcher. Aqui eu mostro alguns bugs legais que encontro e como cheguei até eles.',
     ctaWriteups: 'Ler writeups',
     ctaAbout: 'Quem Sou Eu',
     featured: 'Destaque',
@@ -98,7 +98,7 @@ export const strings = {
     status: 'Online',
     localTime: 'Local time',
     heroLead:
-      'Pentester by day, bug hunter by night. Here I show the bugs I find and how I got to them.',
+      'Professional pentester, plus bug hunter and security researcher in my free time. Here I share some cool bugs I find and how I got to them.',
     ctaWriteups: 'Read writeups',
     ctaAbout: 'Who Am I',
     featured: 'Featured',
