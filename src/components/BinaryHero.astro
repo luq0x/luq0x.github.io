@@ -65,6 +65,9 @@ import { url } from '../lib/path';
       const data = o.getImageData(0, 0, off.width, off.height).data;
       val = new Array(cols * rows);
       digits = new Array(cols * rows);
+
+      // pass 1: average luminance per cell (0..1)
+      const lg = new Array(cols * rows);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           let sum = 0;
@@ -78,11 +81,30 @@ import { url } from '../lib/path';
               cnt++;
             }
           }
-          const lum = cnt ? sum / cnt : 255;
-          // dark subject -> ink; bright sky/clouds/white hair -> ~0
-          const ink = Math.max(0, Math.min(1, (186 - lum) / 150));
-          val[r * cols + c] = Math.pow(ink, 0.78);
-          digits[r * cols + c] = Math.random() < 0.5 ? '0' : '1';
+          lg[r * cols + c] = (cnt ? sum / cnt : 255) / 255;
+        }
+      }
+
+      // pass 2: ink = edges (the line art: hair, eyes, face contour) + the
+      // dark coat. flat bright sky/clouds stay empty so the subject reads.
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          const L = lg[i];
+          const up = lg[(Math.max(0, r - 1)) * cols + c];
+          const dn = lg[(Math.min(rows - 1, r + 1)) * cols + c];
+          const lf = lg[r * cols + Math.max(0, c - 1)];
+          const rt = lg[r * cols + Math.min(cols - 1, c + 1)];
+          const edge =
+            (Math.abs(L - up) + Math.abs(L - dn) + Math.abs(L - lf) + Math.abs(L - rt)) / 4;
+          const dark = Math.max(0, (0.34 - L) / 0.34); // coat + deep shadow
+          // faint fill for the face/skin (mid tones) so it reads as a surface,
+          // while the bright sky stays empty
+          const mid = L > 0.42 && L < 0.72 ? 0.28 : 0;
+          let s = edge * 3.0 + dark * 1.05 + mid;
+          if (L > 0.72) s *= 0.4; // tame flat sky / clouds
+          val[i] = Math.min(1, Math.pow(s, 0.82));
+          digits[i] = Math.random() < 0.5 ? '0' : '1';
         }
       }
       ctx.font = `700 ${cell * 1.08}px ${FONT}`;
@@ -90,12 +112,9 @@ import { url } from '../lib/path';
       ctx.textBaseline = 'middle';
     }
 
-    function draw(t) {
+    function draw() {
       const animate = !still.matches;
       ctx.clearRect(0, 0, W, H);
-      // sweeping band that lights the field toward white as it passes
-      const period = 4600;
-      const band = ((t % period) / period) * (cols + 28) - 14;
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -103,10 +122,12 @@ import { url } from '../lib/path';
           let x = c * cell + cell / 2;
           let y = r * cell + cell / 2;
 
-          const sweep = animate ? Math.max(0, 1 - Math.abs(c - band - r * 0.35) / 5.5) : 0;
           const near = animate ? Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 125) : 0;
-          const glow = Math.min(1, Math.max(sweep, near * 1.15));
           const v = val[i];
+
+          // only the subject (lines + coat) is drawn; the empty sky stays dark,
+          // but the mouse reveals faint digits around the cursor like the old bg
+          if (v < 0.06 && near < 0.12) continue;
 
           // mouse stirs the field like the old background: flip + jitter nearby
           if (near > 0.22) {
@@ -115,22 +136,14 @@ import { url } from '../lib/path';
             y += (Math.random() - 0.5) * near * 5;
           }
 
-          if (v > 0.1) {
-            // portrait ink: red by default, flashes to white under the glow
-            const g = Math.round(30 + 225 * glow);
-            const b = Math.round(24 + 231 * glow);
-            ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-            ctx.shadowColor = glow > 0.05 ? `rgba(255, ${g}, ${b}, 0.9)` : 'rgba(255,59,48,0.5)';
-            ctx.shadowBlur = (v > 0.45 ? 4 : 0) + glow * 12;
-            ctx.globalAlpha = Math.min(1, 0.32 + v * 0.7 + glow * 0.3);
-          } else {
-            // faint surrounding field: also lit white as the sweep/mouse passes
-            ctx.shadowBlur = 0;
-            const g = Math.round(59 + 196 * glow);
-            const b = Math.round(48 + 207 * glow);
-            ctx.fillStyle = `rgb(255, ${g}, ${b})`;
-            ctx.globalAlpha = 0.05 + v * 0.45 + glow * 0.3;
-          }
+          // red by default, pushed toward white under the mouse glow
+          const lift = Math.min(1, v * 0.5 + near);
+          const g = Math.round(40 + 200 * lift);
+          const b = Math.round(32 + 206 * lift);
+          ctx.fillStyle = `rgb(255, ${g}, ${b})`;
+          ctx.shadowColor = `rgba(255, ${g}, ${b}, ${0.4 + near * 0.5})`;
+          ctx.shadowBlur = (v > 0.5 ? 4 : 1) + near * 10;
+          ctx.globalAlpha = Math.min(1, 0.25 + v * 0.75 + near * 0.3);
           ctx.fillText(digits[i], x, y);
         }
       }
@@ -140,16 +153,16 @@ import { url } from '../lib/path';
 
     function loop(t) {
       raf = requestAnimationFrame(loop);
-      if (t - last < 42) return;
+      if (t - last < 60) return;
       last = t;
-      draw(t);
+      draw();
     }
 
     function start() {
       cancelAnimationFrame(raf);
       build();
-      if (still.matches) draw(0);
-      else raf = requestAnimationFrame(loop);
+      draw();
+      if (!still.matches) raf = requestAnimationFrame(loop);
     }
 
     root.addEventListener('mousemove', (e) => {
