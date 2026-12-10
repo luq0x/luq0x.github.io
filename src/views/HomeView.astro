@@ -30,15 +30,16 @@ const divider = Array.from({ length: 200 }, () => (Math.random() < 0.5 ? '0' : '
 <BaseLayout lang={lang} title={s.siteTitle} shell="terminal" current="home">
   <!-- hero -->
   <section class="pt-2 pb-2">
-    <img
-      src={url('/luq-binary.png')}
-      alt={profile.name}
-      width="3000"
-      height="920"
-      loading="eager"
-      decoding="async"
-      class="name-binary"
-    />
+    <figure class="kaneki-banner">
+      <img
+        src={url('/kaneki-red.png')}
+        alt={profile.name}
+        width="1800"
+        height="1680"
+        loading="eager"
+        decoding="async"
+      />
+    </figure>
 
     <div class="cmd-block">
       <p class="cmd-line"><span class="dollar" aria-hidden="true">$</span>whoami</p>

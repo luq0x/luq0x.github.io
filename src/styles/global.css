@@ -456,11 +456,8 @@
     inset: 0;
     z-index: -3;
     pointer-events: none;
-    background-color: #050404;
-    background-image: url('/binary-bg.png');
-    background-repeat: repeat;
-    background-size: 330px;
-    opacity: 0.92;
+    background-color: #0c0c0c;
+    background-image: radial-gradient(90% 60% at 50% -8%, #161414 0%, #0c0c0c 55%);
   }
 
   .binary-veil {
@@ -469,8 +466,8 @@
     z-index: -2;
     pointer-events: none;
     background:
-      radial-gradient(58rem 34rem at 50% -12%, rgb(255 59 48 / 0.07), transparent 70%),
-      radial-gradient(120% 95% at 50% 45%, transparent 38%, rgb(0 0 0 / 0.72) 100%);
+      radial-gradient(56rem 32rem at 50% -14%, rgb(255 59 48 / 0.08), transparent 70%),
+      radial-gradient(125% 100% at 50% 42%, transparent 46%, rgb(0 0 0 / 0.6) 100%);
   }
 
   .term-shell {
@@ -568,13 +565,28 @@
   }
 
   /* hero + command blocks */
-  .name-binary {
-    display: block;
-    width: min(600px, 100%);
-    height: auto;
-    margin-top: 0.75rem;
+  .kaneki-banner {
+    position: relative;
+    width: min(440px, 86%);
+    margin-top: 1rem;
     margin-bottom: 2.25rem;
-    filter: drop-shadow(0 0 22px rgb(255 59 48 / 0.16));
+    isolation: isolate;
+  }
+
+  .kaneki-banner > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    -webkit-mask-image: radial-gradient(128% 120% at 50% 44%, #000 52%, transparent 100%);
+    mask-image: radial-gradient(128% 120% at 50% 44%, #000 52%, transparent 100%);
+  }
+
+  .kaneki-banner::before {
+    content: '';
+    position: absolute;
+    inset: -12% -10% -6%;
+    z-index: -1;
+    background: radial-gradient(52% 52% at 50% 44%, rgb(255 59 48 / 0.16), transparent 72%);
   }
 
   .cmd-block + .cmd-block {
