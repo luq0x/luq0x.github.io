@@ -1,0 +1,64 @@
+---
+import { profile } from '../config';
+import { localeHref, t, type Locale } from '../i18n';
+
+interface Props {
+  lang: Locale;
+  current?: 'home' | 'writeups' | 'about';
+  langTargets?: Partial<Record<Locale, string>>;
+}
+
+const { lang, current = 'home', langTargets } = Astro.props;
+const s = t(lang);
+
+const items = [
+  { key: 'home', label: s.navHome.toLowerCase(), href: localeHref(lang, '/') },
+  { key: 'writeups', label: s.navWriteups.toLowerCase(), href: localeHref(lang, '/writeups') },
+  { key: 'about', label: s.navAbout.toLowerCase(), href: localeHref(lang, '/about') },
+];
+
+const ptHref = langTargets?.['pt-br'] ?? localeHref('pt-br', '/');
+const enHref = langTargets?.['en'] ?? localeHref('en', '/');
+---
+
+<nav class="topnav" aria-label={s.navPrimary}>
+  <a href={localeHref(lang, '/')} class="topnav-brand">
+    <span class="sign" aria-hidden="true">&gt;</span>{profile.name}
+  </a>
+
+  <div class="topnav-right">
+    <ul class="topnav-links">
+      {
+        items.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              class="topnav-link"
+              aria-current={current === item.key ? 'page' : undefined}
+            >
+              {current === item.key ? (
+                <>
+                  <span class="brk" aria-hidden="true">
+                    [
+                  </span>
+                  {item.label}
+                  <span class="brk" aria-hidden="true">
+                    ]
+                  </span>
+                </>
+              ) : (
+                item.label
+              )}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="topnav-lang" aria-label="idioma">
+      <a href={ptHref} class="lang" aria-current={lang === 'pt-br' ? 'true' : undefined}>pt</a>
+      <span class="sep" aria-hidden="true">|</span>
+      <a href={enHref} class="lang" aria-current={lang === 'en' ? 'true' : undefined}>en</a>
+    </div>
+  </div>
+</nav>

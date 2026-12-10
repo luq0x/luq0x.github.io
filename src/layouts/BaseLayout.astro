@@ -1,6 +1,7 @@
 ---
 import BaseHead from '../components/BaseHead.astro';
 import Sidebar from '../components/Sidebar.astro';
+import TopNav from '../components/TopNav.astro';
 import Footer from '../components/Footer.astro';
 import { t, type Locale } from '../i18n';
 import '../styles/global.css';
@@ -14,6 +15,8 @@ interface Props {
   tags?: string[];
   rail?: string;
   width?: 'read' | 'wide';
+  shell?: 'sidebar' | 'terminal';
+  current?: 'home' | 'writeups' | 'about';
   langTargets?: Partial<Record<Locale, string>>;
 }
 
@@ -26,6 +29,8 @@ const {
   tags,
   rail,
   width = 'wide',
+  shell = 'sidebar',
+  current = 'home',
   langTargets,
 } = Astro.props;
 
@@ -46,10 +51,6 @@ const s = t(lang);
     />
   </head>
   <body class="min-h-dvh">
-    <div class="wallpaper-glow" aria-hidden="true"></div>
-    <div class="tg-watermark" aria-hidden="true">東京喰種</div>
-    <div class="scanlines" aria-hidden="true"></div>
-
     <a
       href="#conteudo"
       class="focus:bg-raise sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:text-sm"
@@ -57,21 +58,47 @@ const s = t(lang);
       {s.skipToContent}
     </a>
 
-    <Sidebar lang={lang} rail={rail} langTargets={langTargets} />
+    {
+      shell === 'terminal' ? (
+        <>
+          <div class="binary-rain" aria-hidden="true" />
+          <div class="binary-veil" aria-hidden="true" />
+          <div class="scanlines" aria-hidden="true" />
 
-    <div class="shell-main flex min-h-dvh flex-col">
-      <main id="conteudo" class="flex-1">
-        <div
-          class:list={[
-            'mx-auto w-full px-5 pt-10 pb-16 sm:px-8 lg:px-12 lg:pt-16',
-            width === 'read' ? 'max-w-[760px]' : 'max-w-[1080px]',
-          ]}
-        >
-          <slot />
-        </div>
-      </main>
+          <div class="term-shell">
+            <TopNav lang={lang} current={current} langTargets={langTargets} />
+            <main id="conteudo" class="term-col flex-1">
+              <slot />
+            </main>
+            <Footer lang={lang} />
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="wallpaper-glow" aria-hidden="true" />
+          <div class="tg-watermark" aria-hidden="true">
+            東京喰種
+          </div>
+          <div class="scanlines" aria-hidden="true" />
 
-      <Footer lang={lang} />
-    </div>
+          <Sidebar lang={lang} rail={rail} langTargets={langTargets} />
+
+          <div class="shell-main flex min-h-dvh flex-col">
+            <main id="conteudo" class="flex-1">
+              <div
+                class:list={[
+                  'mx-auto w-full px-5 pt-10 pb-16 sm:px-8 lg:px-12 lg:pt-16',
+                  width === 'read' ? 'max-w-[760px]' : 'max-w-[1080px]',
+                ]}
+              >
+                <slot />
+              </div>
+            </main>
+
+            <Footer lang={lang} />
+          </div>
+        </>
+      )
+    }
   </body>
 </html>

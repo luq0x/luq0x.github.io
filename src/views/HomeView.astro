@@ -22,67 +22,54 @@ const s = t(lang);
 const writeups = await getWriteups(lang);
 const [featured, ...rest] = writeups;
 const more = rest.slice(0, 2);
+
+// decorative binary divider
+const divider = Array.from({ length: 200 }, () => (Math.random() < 0.5 ? '0' : '1')).join('');
 ---
 
-<BaseLayout lang={lang} title={s.siteTitle} rail={s.railHome}>
+<BaseLayout lang={lang} title={s.siteTitle} shell="terminal" current="home">
   <!-- hero -->
-  <section class="relative pt-4 pb-14 lg:pt-10 lg:pb-20">
-    <p class="meta eyebrow text-blood">{s.tagline}</p>
+  <section class="pt-2 pb-2">
+    <img
+      src={url('/luq-binary.png')}
+      alt={profile.name}
+      width="3000"
+      height="920"
+      loading="eager"
+      decoding="async"
+      class="name-binary"
+    />
 
-    <!-- kaneki in binary — banner in place of the name -->
-    <figure class="hero-banner mt-7">
-      <img
-        src={url('/kaneki-binary.png')}
-        alt={profile.name}
-        width="900"
-        height="840"
-        loading="eager"
-        decoding="async"
-      />
-    </figure>
-
-    <p class="text-dim mt-8 max-w-[52ch] text-[17px] leading-relaxed text-pretty">{s.heroLead}</p>
-
-    <div class="mt-9 flex flex-wrap gap-3">
-      <a
-        href={localeHref(lang, '/writeups')}
-        class="group bg-blood text-void hover:bg-ink inline-flex items-center gap-2.5 px-5 py-3 text-[13.5px] font-medium transition-colors"
-      >
-        {s.ctaWriteups}
-        <Icon name="arrow" class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-      </a>
-      <a
-        href={localeHref(lang, '/about')}
-        class="border-rule text-ink hover:border-blood hover:text-blood inline-flex items-center gap-2.5 border px-5 py-3 text-[13.5px] transition-colors"
-      >
-        {s.ctaAbout}
-      </a>
+    <div class="cmd-block">
+      <p class="cmd-line"><span class="dollar" aria-hidden="true">$</span>whoami</p>
+      <p class="cmd-out">{profile.name} — {s.tagline}</p>
     </div>
+
+    <div class="cmd-block">
+      <p class="cmd-line"><span class="dollar" aria-hidden="true">$</span>cat README.md</p>
+      <p class="cmd-out">{s.heroLead}</p>
+    </div>
+
+    <div class="cmd-block">
+      <p class="cmd-line">
+        <span class="dollar" aria-hidden="true">$</span>ls{' '}
+        <a href={localeHref(lang, '/writeups')} class="cmd-link">writeups/</a>{' '}
+        <a href={localeHref(lang, '/about')} class="cmd-link">about.md</a>
+      </p>
+    </div>
+
+    <p class="binary-divider" aria-hidden="true">{divider}</p>
   </section>
 
   <!-- bounties -->
   {
     bounties.length > 0 && (
-      <section class="mt-4" aria-labelledby="bounties">
-        <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div>
-            <p class="meta text-blood">01</p>
-            <h2 id="bounties" class="text-ink mt-2 text-[26px] font-medium tracking-[-0.025em]">
-              {s.latestBounties}
-            </h2>
-          </div>
-          <p class="meta flex items-center gap-2">
-            <span class="jp text-[11px] tracking-[0.2em]" aria-hidden="true">
-              賞金
-            </span>
-            <span class="slash" aria-hidden="true">
-              /
-            </span>
-            <span class="text-ink">{String(bounties.length).padStart(2, '0')}</span>
-          </p>
+      <section aria-labelledby="bounties">
+        <div class="section-bar">
+          <span id="bounties">{s.latestBounties.toLowerCase()}</span>
+          <span class="count">{String(bounties.length).padStart(2, '0')}</span>
         </div>
-
-        <div class="mt-8">
+        <div class="mt-6">
           <BountyTicker />
         </div>
       </section>
@@ -92,24 +79,16 @@ const more = rest.slice(0, 2);
   <!-- writeups -->
   {
     featured && (
-      <section class="mt-20" aria-labelledby="latest">
-        <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div>
-            <p class="meta text-blood">{bounties.length > 0 ? '02' : '01'}</p>
-            <h2 id="latest" class="text-ink mt-2 text-[26px] font-medium tracking-[-0.025em]">
-              {s.latestWriteups}
-            </h2>
-          </div>
-          <a
-            href={localeHref(lang, '/writeups')}
-            class="group meta hover:text-blood inline-flex items-center gap-2 transition-colors"
-          >
-            {s.allWriteups}
-            <Icon name="arrow" class="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+      <section aria-labelledby="latest">
+        <div class="section-bar">
+          <span id="latest">{s.latestWriteups.toLowerCase()}</span>
+          <a href={localeHref(lang, '/writeups')} class="count inline-flex items-center gap-1.5">
+            {s.allWriteups.toLowerCase()}
+            <Icon name="arrow" class="h-3 w-3" />
           </a>
         </div>
 
-        <article class="group corners panel relative mt-8 grid overflow-hidden md:grid-cols-[1.15fr_1fr]">
+        <article class="group corners panel relative mt-6 grid overflow-hidden md:grid-cols-[1.15fr_1fr]">
           <div class="border-rule bg-raise relative aspect-[16/10] overflow-hidden border-b md:aspect-auto md:border-r md:border-b-0">
             {featured.data.cover ? (
               <Image
