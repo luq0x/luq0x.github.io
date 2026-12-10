@@ -191,6 +191,17 @@ import { url } from '../lib/path';
 
           let x = c * cell + cell / 2;
           let y = r * cell + cell / 2;
+          const isPortrait = v >= 0.06;
+
+          // idle life: even with no mouse, the portrait's 0/1 keep flipping,
+          // twinkle and drift a hair, so the retrato feels alive
+          let twinkle = 1;
+          if (animate && isPortrait) {
+            if (Math.random() < 0.016) digits[i] = digits[i] === '0' ? '1' : '0';
+            x += Math.sin(now * 0.0016 + i * 0.7) * 0.8;
+            y += Math.cos(now * 0.0013 + i * 1.1) * 0.8;
+            twinkle = 0.82 + 0.18 * Math.sin(now * 0.0032 + i * 0.9);
+          }
 
           // pointer wake: the digits it touches shimmer red<->white and get a
           // little distorted; occasional flip. no drifting across the card.
@@ -206,16 +217,19 @@ import { url } from '../lib/path';
             y += Math.cos(now * 0.017 + i * 0.9) * wob;
           }
 
-          // mid tones (the face/skin) lifted a touch so Kaneki's face reads
-          // clearer; hair stays bright, coat deep red, the wake adds white
-          const lift = Math.min(1, Math.pow(bri[i], 0.72) * 1.06 + 0.12 + white * 1.6);
+          // mid tones (the face/skin) lifted so Kaneki's face reads clearer and
+          // brighter; hair stays bright, coat deep red, the wake adds white
+          const lift = Math.min(1, Math.pow(bri[i], 0.62) * 1.08 + 0.16 + white * 1.5);
           const g = Math.round(36 + 200 * lift);
           const b = Math.round(28 + 205 * lift);
           ctx.fillStyle = `rgb(255, ${g}, ${b})`;
           ctx.shadowColor = `rgba(255, ${g}, ${b}, ${Math.min(0.85, white)})`;
           ctx.shadowBlur = white * 8;
           const dens = Math.max(v, e * 0.95);
-          ctx.globalAlpha = v < 0.06 ? Math.min(0.95, e * 1.15) : Math.min(1, 0.46 + dens * 0.54 + white * 0.2);
+          ctx.globalAlpha =
+            v < 0.06
+              ? Math.min(0.95, e * 1.15)
+              : Math.min(1, (0.5 + dens * 0.5) * twinkle + white * 0.2);
           ctx.fillText(digits[i], x, y);
         }
       }

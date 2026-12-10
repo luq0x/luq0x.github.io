@@ -122,9 +122,9 @@
       }
       bugs = alive;
 
-      if (!still.matches && now >= nextSpawn && bugs.length < 2) {
+      if (!still.matches && now >= nextSpawn && bugs.length < 4) {
         spawn(now);
-        nextSpawn = now + rand(14000, 30000); // medium/long interval
+        nextSpawn = now + rand(4000, 9000); // appear more often
       }
     }
 
@@ -148,7 +148,7 @@
       cancelAnimationFrame(raf);
       resize();
       if (still.matches) return;
-      nextSpawn = performance.now() + rand(3000, 7000);
+      nextSpawn = performance.now() + rand(800, 2500);
       raf = requestAnimationFrame(loop);
     }
 
