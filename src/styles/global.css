@@ -86,8 +86,9 @@
     min-height: 100dvh;
     margin-inline: auto;
     border-inline: 1px solid var(--color-line);
-    /* transparent so the backdrop centipedes show through behind the content */
-    background-color: transparent;
+    /* opaque: the content column never shows centipedes — they stay in the
+       page background (the side margins), never over any content or card */
+    background-color: var(--color-bg);
     position: relative;
     z-index: 1;
   }
